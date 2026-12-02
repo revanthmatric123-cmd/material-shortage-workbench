@@ -3,7 +3,7 @@
 import argparse
 import csv
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -46,10 +46,21 @@ class Expedite:
 
 
 @dataclass(frozen=True)
+class ComponentAllocation:
+    required: int
+    allocated: int
+
+    @property
+    def shortfall(self):
+        return self.required - self.allocated
+
+
+@dataclass(frozen=True)
 class WorkOrderResult:
     order: WorkOrder
     supported: int
     shortages: dict[str, int]
+    allocations: dict[str, ComponentAllocation] = field(default_factory=dict)
 
     @property
     def at_risk(self):
@@ -148,6 +159,18 @@ def load_inputs(data_dir, start_date):
             {key[0]: po for key, po in purchase_orders.items()}, bom, list(work_orders.values()))
 
 
+def po_receipts(po, expedite=None):
+    """Return the receipt portions for one PO after scenario validation."""
+    if expedite is None or expedite.po_line_id != po.po_line_id:
+        return [Receipt(po.expected_receipt_date, po.component_id, po.open_qty)]
+
+    receipts = [Receipt(expedite.receipt_date, po.component_id, expedite.quantity)]
+    remaining = po.open_qty - expedite.quantity
+    if remaining:
+        receipts.append(Receipt(po.expected_receipt_date, po.component_id, remaining))
+    return receipts
+
+
 def plan_receipts(purchase_orders, start_date, expedite=None):
     """Create projected receipts, splitting the selected PO for an expedite."""
     if expedite:
@@ -160,14 +183,7 @@ def plan_receipts(purchase_orders, start_date, expedite=None):
             raise ValueError(f"{po.po_line_id}: expedite date must be on or after {start_date} "
                              f"and before {po.expected_receipt_date}")
 
-    receipts = []
-    for po in purchase_orders.values():
-        remaining = po.open_qty
-        if expedite and po.po_line_id == expedite.po_line_id:
-            receipts.append(Receipt(expedite.receipt_date, po.component_id, expedite.quantity))
-            remaining -= expedite.quantity
-        if remaining:
-            receipts.append(Receipt(po.expected_receipt_date, po.component_id, remaining))
+    receipts = [receipt for po in purchase_orders.values() for receipt in po_receipts(po, expedite)]
     return sorted(receipts, key=lambda receipt: receipt.receipt_date)
 
 
@@ -184,16 +200,19 @@ def calculate(inventory, bom, work_orders, receipts):
 
         supported = order.build_qty
         shortages = {}
+        allocations = {}
         for component, units_per_assembly in sorted(bom[order.assembly_id].items()):
             required = order.build_qty * units_per_assembly
             allocated = min(required, max(0, balances[component]))
-            if allocated < required:
-                shortages[component] = required - allocated
+            allocation = ComponentAllocation(required, allocated)
+            allocations[component] = allocation
+            if allocation.shortfall:
+                shortages[component] = allocation.shortfall
             supported = min(supported, allocated // units_per_assembly)
             # A negative balance reserves future receipts for earlier unmet demand.
             balances[component] -= required
 
-        results.append(WorkOrderResult(order, supported, shortages))
+        results.append(WorkOrderResult(order, supported, shortages, allocations))
     return results
 
 

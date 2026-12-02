@@ -2,7 +2,22 @@
 
 At fictional Ridgeway Suspension Works, a planner needs 40 suspension assemblies on January 6. PO-101 is 12 calendar days late, but 60 brackets are already on hand. PO-102 is two days late and there are zero bushings on hand. Bringing forward 40 bushings from PO-102 makes all 40 assemblies materially feasible on the build date at an estimated expedite cost of $180.
 
-## Run the demo
+## Run the planner app
+
+From the project directory, install Streamlit and launch the app:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+1. Select **Load demo**. WO-001 has 40 assemblies at risk. In **Inventory and PO drill-down**, compare the covered brackets from opening stock with the 40-unit bushing shortfall.
+2. In **Test an expedite**, run the prefilled PO-102 scenario. Moving 40 units to January 6 for an estimated $180 recovers all 40 assemblies and leaves 60 bushings due January 8. Try 20 units to recover 20 assemblies and leave 80 bushings due January 8.
+3. Select **Download comparison CSV** to export the work-order quantities shown in the comparison table. Select **Reset scenario** to clear the scenario and restore the demo form defaults.
+
+## Run the CLI demo
 
 From the project directory with Python 3.10 or newer, run the following commands. The engine uses only the Python standard library. Open the four input files in `data/demo/` and the generated `baseline_shortages.csv` in Excel to inspect the data.
 

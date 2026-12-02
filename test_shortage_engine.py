@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from shortage_engine import (
-    Expedite, PurchaseOrder, Receipt, WorkOrder, calculate, load_inputs,
+    ComponentAllocation, Expedite, PurchaseOrder, Receipt, WorkOrder, calculate, load_inputs,
     plan_receipts, write_shortages,
 )
 
@@ -43,6 +43,16 @@ class DemoTests(unittest.TestCase):
                     "blocking_component": "BUSHING",
                     "component_units_short": "40",
                 }])
+
+    def test_component_allocations_include_covered_and_blocking_parts(self):
+        baseline = self.project()
+        self.assertEqual(baseline.allocations, {
+            "BRACKET": ComponentAllocation(required=40, allocated=40),
+            "BUSHING": ComponentAllocation(required=40, allocated=0),
+        })
+        scenario = self.project(Expedite("PO-102", 20, BUILD, Decimal("90")))
+        self.assertEqual(scenario.allocations["BUSHING"],
+                         ComponentAllocation(required=40, allocated=20))
 
     def test_expedite_20(self):
         result = self.project(Expedite("PO-102", 20, BUILD, Decimal("90")))
